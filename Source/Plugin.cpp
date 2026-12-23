@@ -94,8 +94,8 @@ public:
 
         gate.prepare (spec);
         gate.setRatio (4.0f);
-        gate.setAttackTime (2.0f);
-        gate.setReleaseTime (120.0f);
+        gate.setAttack (2.0f);
+        gate.setRelease (120.0f);
 
         comp.prepare (spec);
         comp.setAttack (8.0f);
