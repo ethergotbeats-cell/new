@@ -31,3 +31,4 @@ workflows:
           hdiutil create -volname "Lucky AU Installer" -srcfolder dmg_staging -ov -format UDZO Lucky-AU-Installer.dmg
     artifacts:
       - Lucky-AU-Installer.dmg
+-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
