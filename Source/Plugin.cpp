@@ -327,58 +327,113 @@ private:
 };
 
 //==============================================================================
-class LuckyLookAndFeel : public juce::LookAndFeel_V4
+class ChromeMirrorLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    LuckyLookAndFeel()
+    ChromeMirrorLookAndFeel()
     {
-        setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xfffacc15));
-        setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colour (0xff334155));
-        setColour (juce::Slider::thumbColourId, juce::Colour (0xfffef08a));
-        setColour (juce::TextButton::buttonColourId, juce::Colour (0xff94a3b8));
-        setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xfff59e0b));
-        setColour (juce::TextButton::textColourOffId, juce::Colour (0xff0f172a));
-        setColour (juce::TextButton::textColourOnId, juce::Colour (0xff0f172a));
-        setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xffcbd5e1));
-        setColour (juce::ComboBox::textColourId, juce::Colour (0xff0f172a));
-        setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff94a3b8));
+        setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xfff8fafc));
+        setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0b0f19));
+        setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff38bdf8));
+        setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff0f172a));
+        setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff38bdf8));
+        setColour (juce::ComboBox::textColourId, juce::Colour (0xfff8fafc));
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                            float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
-                           juce::Slider& slider) override
+                           juce::Slider&) override
     {
-        auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
-        auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
-        auto centre = bounds.getCentre();
+        auto bounds = juce::Rectangle<float> (static_cast<float> (x), static_cast<float> (y),
+                                              static_cast<float> (width), static_cast<float> (height)).reduced (4.0f);
+        auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+        auto cx = bounds.getCentreX();
+        auto cy = bounds.getCentreY();
         auto angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-        // silver disk
-        juce::ColourGradient grad (juce::Colour (0xfff8fafc), centre.x - radius, centre.y - radius,
-                                   juce::Colour (0xff94a3b8), centre.x + radius, centre.y + radius, false);
-        g.setGradientFill (grad);
-        g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
-        g.setColour (juce::Colour (0xff64748b));
-        g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.2f);
+        // Scale ticks (neon blue/purple active arc)
+        const int numTicks = 11;
+        for (int i = 0; i < numTicks; ++i)
+        {
+            float t = static_cast<float> (i) / static_cast<float> (numTicks - 1);
+            float tickAngle = rotaryStartAngle + t * (rotaryEndAngle - rotaryStartAngle);
+            float rInner = radius + 1.0f;
+            float rOuter = radius + (i % 5 == 0 ? 6.0f : 4.0f);
+            juce::Line<float> tick (
+                cx + std::sin (tickAngle) * rInner, cy - std::cos (tickAngle) * rInner,
+                cx + std::sin (tickAngle) * rOuter, cy - std::cos (tickAngle) * rOuter);
+            g.setColour (t <= sliderPos ? juce::Colour (0xff38bdf8).interpolatedWith (juce::Colour (0xffa855f7), t)
+                                        : juce::Colour (0xff475569));
+            g.drawLine (tick, i % 5 == 0 ? 1.8f : 1.1f);
+        }
 
-        // arc
-        juce::Path arc;
-        arc.addCentredArc (centre.x, centre.y, radius * 0.78f, radius * 0.78f, 0.0f,
-                           rotaryStartAngle, angle, true);
-        g.setColour (juce::Colour (0xfffacc15));
-        g.strokePath (arc, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        // Drop shadow
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillEllipse (cx - radius + 2.0f, cy - radius + 4.0f, radius * 2.0f, radius * 2.0f);
 
-        // centre cap
-        auto capR = radius * 0.28f;
+        // Outer polished chrome bezel
+        juce::ColourGradient bezel (
+            juce::Colour (0xfff8fafc), cx - radius, cy - radius,
+            juce::Colour (0xff334155), cx + radius, cy + radius, false);
+        g.setGradientFill (bezel);
+        g.fillEllipse (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+
+        // Dark recessed groove
+        auto grooveR = radius * 0.88f;
         g.setColour (juce::Colour (0xff0f172a));
-        g.fillEllipse (centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
+        g.fillEllipse (cx - grooveR, cy - grooveR, grooveR * 2.0f, grooveR * 2.0f);
 
-        // pointer
-        juce::Path pointer;
-        auto ptrLen = radius * 0.55f;
-        pointer.addRectangle (-1.2f, -ptrLen, 2.4f, ptrLen * 0.55f);
-        g.setColour (juce::Colour (0xfffef08a));
-        g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
+        // Mirror-chrome knob cap
+        auto capR = radius * 0.78f;
+        juce::ColourGradient capGrad (
+            juce::Colour (0xffffffff), cx - capR * 0.7f, cy - capR * 0.7f,
+            juce::Colour (0xff1e293b), cx + capR * 0.9f, cy + capR * 0.9f, true);
+        capGrad.addColour (0.45, juce::Colour (0xffcbd5e1));
+        capGrad.addColour (0.55, juce::Colour (0xff475569));
+        g.setGradientFill (capGrad);
+        g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
+
+        // Neon blue/purple indicator pointer
+        juce::Path p;
+        auto pointerLen = capR * 0.86f;
+        p.addRoundedRectangle (-1.8f, -pointerLen, 3.6f, pointerLen * 0.58f, 1.2f);
+        p.applyTransform (juce::AffineTransform::rotation (angle).translated (cx, cy));
+        g.setColour (juce::Colour (0xff38bdf8));
+        g.fillPath (p);
+    }
+
+    void drawButtonBackground (juce::Graphics& g, juce::Button& button,
+                               const juce::Colour&, bool isHighlighted, bool isDown) override
+    {
+        auto b = button.getLocalBounds().toFloat().reduced (1.0f);
+        bool active = button.getToggleState() || isDown;
+
+        // Chrome bezel
+        g.setColour (juce::Colour (0xff0f172a));
+        g.fillRoundedRectangle (b, 4.0f);
+
+        auto face = b.reduced (1.5f);
+        juce::ColourGradient grad (
+            active ? juce::Colour (0xff7c3aed) : (isHighlighted ? juce::Colour (0xffcbd5e1) : juce::Colour (0xffe2e8f0)),
+            face.getX(), face.getY(),
+            active ? juce::Colour (0xff0284c7) : juce::Colour (0xff64748b),
+            face.getX(), face.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (face, 3.0f);
+
+        // Top gloss highlight
+        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.drawHorizontalLine (static_cast<int> (face.getY() + 1), face.getX() + 2, face.getRight() - 2);
+
+        // LED dot
+        auto ledColour = active ? juce::Colour (0xff38bdf8) : juce::Colour (0xff334155);
+        if (active)
+        {
+            g.setColour (ledColour.withAlpha (0.45f));
+            g.fillEllipse (face.getCentreX() - 5.0f, face.getY() + 2.5f, 10.0f, 10.0f);
+        }
+        g.setColour (ledColour);
+        g.fillEllipse (face.getCentreX() - 2.5f, face.getY() + 5.0f, 5.0f, 5.0f);
     }
 };
 
