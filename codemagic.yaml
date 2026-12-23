@@ -1,7 +1,36 @@
-- name: Configure and Build AU Component
+workflows:
+  build-lucky-au:
+    name: Build Lucky AU DMG
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install CMake if needed
+        script: |
+          if ! command -v cmake >/dev/null 2>&1; then
+            brew install cmake
+          fi
+
+      - name: Configure and Build AU Component
         script: |
           cmake -B build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
           cmake --build build --config Release -j $(sysctl -n hw.ncpu)
+
+      - name: Sign and Package into DMG
+        script: |
+          COMPONENT=$(find build -name "*.component" -type d | head -n 1)
+          if [ -z "$COMPONENT" ]; then
+            echo "Error: No .component found in build/"
+            exit 1
+          fi
+          codesign --force --deep --sign - "$COMPONENT"
+          mkdir -p dmg_staging
+          cp -R "$COMPONENT" dmg_staging/
+          ln -s /Library/Audio/Plug-Ins/Components "dmg_staging/Components (Drop Here)"
+          hdiutil create -volname "Lucky AU Installer" -srcfolder dmg_staging -ov -format UDZO Lucky-AU-Installer.dmg
+    artifacts:
+      - Lucky-AU-Installer.dmg
