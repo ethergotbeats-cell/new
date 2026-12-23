@@ -436,7 +436,114 @@ public:
         g.fillEllipse (face.getCentreX() - 2.5f, face.getY() + 5.0f, 5.0f, 5.0f);
     }
 };
+class AnalogVUMeter : public juce::Component,
+                      private juce::Timer
+{
+public:
+    explicit AnalogVUMeter (std::atomic<float>& levelDbSource)
+        : rmsDbSource (levelDbSource)
+    {
+        startTimerHz (60);
+    }
 
+    ~AnalogVUMeter() override { stopTimer(); }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto b = getLocalBounds().toFloat();
+
+        // Outer chrome bezel
+        juce::ColourGradient bezel (
+            juce::Colour (0xfff8fafc), b.getX(), b.getY(),
+            juce::Colour (0xff334155), b.getRight(), b.getBottom(), false);
+        g.setGradientFill (bezel);
+        g.fillRoundedRectangle (b, 5.0f);
+
+        auto face = b.reduced (4.0f);
+
+        // Cool neon-blue backlit VU faceplate
+        juce::ColourGradient backlight (
+            juce::Colour (0xffe0f2fe), face.getCentreX(), face.getY() + 4.0f,
+            juce::Colour (0xff1e3a8a), face.getCentreX(), face.getBottom(), true);
+        g.setGradientFill (backlight);
+        g.fillRoundedRectangle (face, 3.0f);
+
+        juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (face.toNearestInt());
+
+        const float pivotX = face.getCentreX();
+        const float pivotY = face.getBottom() + face.getHeight() * 0.48f;
+        const float radius = face.getHeight() * 1.18f;
+        const float minAngle = juce::degreesToRadians (-42.0f);
+        const float maxAngle = juce::degreesToRadians (42.0f);
+
+        auto dbToAngle = [minAngle, maxAngle] (float db)
+        {
+            float norm = juce::jlimit (0.0f, 1.0f, (db + 20.0f) / 23.0f);
+            return juce::jmap (norm, minAngle, maxAngle);
+        };
+
+        // Arcs
+        juce::Path normalArc;
+        normalArc.addCentredArc (pivotX, pivotY, radius, radius, 0.0f,
+                                 dbToAngle (-20.0f), dbToAngle (0.0f), true);
+        g.setColour (juce::Colour (0xff0f172a));
+        g.strokePath (normalArc, juce::PathStrokeType (1.8f));
+
+        juce::Path redArc;
+        redArc.addCentredArc (pivotX, pivotY, radius, radius, 0.0f,
+                              dbToAngle (0.0f), dbToAngle (3.0f), true);
+        g.setColour (juce::Colour (0xffa855f7));
+        g.strokePath (redArc, juce::PathStrokeType (3.2f));
+
+        // Ticks & labels
+        struct Tick { float db; const char* text; };
+        const Tick ticks[] = {
+            { -20.0f, "-20" }, { -10.0f, "-10" }, { -7.0f, "-7" },
+            { -5.0f,  "-5"  }, { -3.0f,  "-3"  }, { 0.0f,  "0"  },
+            { 3.0f,   "+3"  }
+        };
+
+        g.setFont (juce::Font (juce::FontOptions (8.5f, juce::Font::bold)));
+        for (auto& t : ticks)
+        {
+            float a = dbToAngle (t.db);
+            g.setColour (t.db > 0.0f ? juce::Colour (0xff7e22ce) : juce::Colour (0xff0f172a));
+            g.drawLine (pivotX + std::sin (a) * (radius - 1.0f), pivotY - std::cos (a) * (radius - 1.0f),
+                        pivotX + std::sin (a) * (radius + 6.0f), pivotY - std::cos (a) * (radius + 6.0f), 1.4f);
+            g.drawText (t.text, static_cast<int> (pivotX + std::sin (a) * (radius + 14.0f) - 12),
+                        static_cast<int> (pivotY - std::cos (a) * (radius + 14.0f) - 5),
+                        24, 10, juce::Justification::centred);
+        }
+
+        // Animated needle
+        float na = dbToAngle (currentDb);
+        float tx = pivotX + std::sin (na) * (radius + 5.0f);
+        float ty = pivotY - std::cos (na) * (radius + 5.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.25f));
+        g.drawLine (pivotX + 2.0f, pivotY + 1.0f, tx + 2.0f, ty + 1.0f, 2.2f);
+        g.setColour (juce::Colour (0xff0f172a));
+        g.drawLine (pivotX, pivotY, tx, ty, 1.8f);
+
+        // Glass glare
+        juce::ColourGradient glare (
+            juce::Colours::white.withAlpha (0.35f), face.getX(), face.getY(),
+            juce::Colours::transparentWhite, face.getCentreX(), face.getCentreY(), false);
+        g.setGradientFill (glare);
+        g.fillRect (face);
+    }
+
+private:
+    void timerCallback() override
+    {
+        float targetDb = juce::jlimit (-24.0f, 3.0f, rmsDbSource.load());
+        currentDb += (targetDb - currentDb) * ((targetDb > currentDb) ? 0.35f : 0.14f);
+        repaint();
+    }
+
+    std::atomic<float>& rmsDbSource;
+    float currentDb = -20.0f;
+};
 //==============================================================================
 class LuckyEditor : public juce::AudioProcessorEditor
 {
