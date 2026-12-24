@@ -496,6 +496,87 @@ public:
         g.setColour (juce::Colour (0xffa855f7));
         g.strokePath (redArc, juce::PathStrokeType (3.2f));
 
+        void paint (juce::Graphics& g) override
+{
+    auto w = static_cast<float> (getWidth());
+    auto h = static_cast<float> (getHeight());
+
+    // Liquid-chrome mirror faceplate gradient
+    juce::ColourGradient chrome (
+        juce::Colour (0xfff8fafc), 0.0f, 0.0f,
+        juce::Colour (0xff94a3b8), 0.0f, h, false);
+    chrome.addColour (0.25, juce::Colour (0xffcbd5e1));
+    chrome.addColour (0.48, juce::Colour (0xffffffff));
+    chrome.addColour (0.52, juce::Colour (0xff64748b));
+    chrome.addColour (0.78, juce::Colour (0xffe2e8f0));
+    g.setGradientFill (chrome);
+    g.fillAll();
+
+    // Subtle specular diagonal sheen
+    juce::ColourGradient sheen (
+        juce::Colours::white.withAlpha (0.35f), 0.0f, 0.0f,
+        juce::Colours::transparentWhite, w * 0.6f, h, false);
+    g.setGradientFill (sheen);
+    g.fillAll();
+
+    // Chrome rack ears & Phillips screws
+    auto drawScrew = [&g] (float sx, float sy)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillEllipse (sx - 7.5f, sy - 7.5f, 15.0f, 15.0f);
+        juce::ColourGradient sg (
+            juce::Colour (0xffffffff), sx - 5.0f, sy - 5.0f,
+            juce::Colour (0xff475569), sx + 5.0f, sy + 5.0f, false);
+        g.setGradientFill (sg);
+        g.fillEllipse (sx - 6.0f, sy - 6.0f, 12.0f, 12.0f);
+        g.setColour (juce::Colour (0xff1e293b));
+        g.drawLine (sx - 3.5f, sy - 2.0f, sx + 3.5f, sy + 2.0f, 1.5f);
+        g.drawLine (sx - 2.0f, sy + 3.5f, sx + 2.0f, sy - 3.5f, 1.5f);
+    };
+
+    g.setColour (juce::Colour (0xff475569).withAlpha (0.6f));
+    g.drawVerticalLine (34, 0.0f, h);
+    g.drawVerticalLine (getWidth() - 34, 0.0f, h);
+    drawScrew (17.0f, 26.0f);
+    drawScrew (17.0f, h - 26.0f);
+    drawScrew (w - 17.0f, 26.0f);
+    drawScrew (w - 17.0f, h - 26.0f);
+
+    // Top Header Plate & "ETHER AUDIO" Branding
+    g.setColour (juce::Colour (0xff0f172a).withAlpha (0.92f));
+    g.fillRect (35.0f, 12.0f, w - 70.0f, 54.0f);
+
+    // Neon blue/purple accent strip under header
+    juce::ColourGradient ledBar (
+        juce::Colour (0xff38bdf8), 35.0f, 66.0f,
+        juce::Colour (0xffa855f7), w - 35.0f, 66.0f, false);
+    g.setGradientFill (ledBar);
+    g.fillRect (35.0f, 65.0f, w - 70.0f, 2.5f);
+
+    g.setColour (juce::Colour (0xfff8fafc));
+    g.setFont (juce::Font (juce::FontOptions (22.0f, juce::Font::bold)));
+    g.drawText ("ETHER AUDIO", 52, 18, 260, 26, juce::Justification::centredLeft);
+
+    g.setColour (juce::Colour (0xff38bdf8));
+    g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)));
+    g.drawText ("MODEL EC-1  //  CHROME MIRROR EDITION", 53, 42, 300, 16, juce::Justification::centredLeft);
+
+    // Recessed section plates
+    auto drawSection = [&g] (float x, float y, float sw, float sh, const juce::String& title)
+    {
+        g.setColour (juce::Colour (0xff0f172a).withAlpha (0.14f));
+        g.fillRoundedRectangle (x, y, sw, sh, 4.0f);
+        g.setColour (juce::Colour (0xff334155).withAlpha (0.75f));
+        g.drawRoundedRectangle (x, y, sw, sh, 4.0f, 1.2f);
+        g.setColour (juce::Colour (0xff0f172a));
+        g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
+        g.drawText (title, static_cast<int> (x), static_cast<int> (y + 6),
+                    static_cast<int> (sw), 14, juce::Justification::centred);
+    };
+
+    drawSection (48.0f,  80.0f,  w - 96.0f, 128.0f, "PRE-AMP  /  DYNAMICS  /  DE-ESSER");
+    drawSection (48.0f,  220.0f, w - 96.0f, 128.0f, "EQ  /  REVERB  /  OUTPUT STAGE");
+}
         // Ticks & labels
         struct Tick { float db; const char* text; };
         const Tick ticks[] = {
